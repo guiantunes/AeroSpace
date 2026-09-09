@@ -58,6 +58,9 @@ import Foundation
 private func smartLayoutAtStartup() {
     let workspace = globalFocus.workspace
     let root = workspace.rootTilingContainer
+    // Don't override a layout that the config asked for. The heuristic exists because many windows
+    // in 'tiles' turn into unusable slivers, which is not a problem the other layouts have
+    if config.defaultRootContainerLayout.getValue(for: workspace.workspaceMonitorInfo) != .tiles { return }
     switch root.children.count <= 3 {
         case true: root.layout = .tiles
         case false: root.layout = .accordion
