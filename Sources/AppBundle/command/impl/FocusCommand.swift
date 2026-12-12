@@ -150,7 +150,7 @@ struct FocusCommand: Command {
                 guard let _tilingParent = target.parent as? TilingContainer else { return nil }
                 tilingParent = _tilingParent
                 index = switch tilingParent.layout {
-                    case .tiles:
+                    case .tiles, .stage:
                         center.getProjection(tilingParent.orientation) >= targetCenter.getProjection(tilingParent.orientation)
                             ? target.ownIndex(in: .all).orDie() + 1
                             : target.ownIndex(in: .all).orDie()

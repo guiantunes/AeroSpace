@@ -162,6 +162,10 @@ extension FormatVar {
                     case .windowIsFullscreen: .success(.bool(w.window.isFullscreen))
                     case .windowTitle: .success(.string(w.title.orDie("Title wasn't prefetched")))
                     case .windowLayout, .windowParentContainerLayout: toLayoutResult(w: w.window)
+                    case .windowX: rectResult(w: w.window) { $0.topLeftX }
+                    case .windowY: rectResult(w: w.window) { $0.topLeftY }
+                    case .windowWidth: rectResult(w: w.window) { $0.width }
+                    case .windowHeight: rectResult(w: w.window) { $0.height }
                 }
             case (.workspace(let w), .workspace(let f)):
                 return switch f {
@@ -242,7 +246,16 @@ private func toLayoutString(tc: TilingContainer) -> String {
         case (.tiles, .v): return LayoutCmdArgs.LayoutDescription.v_tiles.rawValue
         case (.accordion, .h): return LayoutCmdArgs.LayoutDescription.h_accordion.rawValue
         case (.accordion, .v): return LayoutCmdArgs.LayoutDescription.v_accordion.rawValue
+        case (.stage, .h): return LayoutCmdArgs.LayoutDescription.h_stage.rawValue
+        case (.stage, .v): return LayoutCmdArgs.LayoutDescription.v_stage.rawValue
     }
+}
+
+/// The frame the layout last applied to the window. Floating windows are placed by the user, not
+/// by a layout, so they have none
+@MainActor
+private func rectResult(w: Window, _ get: (Rect) -> CGFloat) -> Result<Primitive, InterVarExpansionError> {
+    .success(w.lastAppliedLayoutPhysicalRect.map { .int(Int(get($0).rounded())) } ?? .string("NULL-WINDOW-RECT"))
 }
 
 private func toLayoutResult(w: Window) -> Result<Primitive, InterVarExpansionError> {

@@ -586,7 +586,7 @@ struct ConfigTest {
             """,
         )
         assertEquals(result.errors, [])
-        assertEquals(result.config.defaultRootContainerLayout, .accordion)
+        assertEquals(result.config.defaultRootContainerLayout, .constant(.accordion))
 
         let listResult = parseConfig(
             """
@@ -594,7 +594,7 @@ struct ConfigTest {
             """,
         )
         assertEquals(listResult.errors, [])
-        assertEquals(listResult.config.defaultRootContainerLayout, .tiles)
+        assertEquals(listResult.config.defaultRootContainerLayout, .constant(.tiles))
 
         let bad = parseConfig(
             """
@@ -604,6 +604,81 @@ struct ConfigTest {
         assertEquals(
             bad.strErrors,
             ["[ERROR] default-root-container-layout: Can\'t parse layout \'bogus\'"],
+        )
+    }
+
+    @Test func testParseDefaultRootContainerLayoutPerMonitor() {
+        let result = parseConfig(
+            """
+            default-root-container-layout = [{ monitor."Odyssey.*" = 'stage' }, 'tiles']
+            """,
+        )
+        assertEquals(result.errors, [])
+        assertEquals(
+            result.config.defaultRootContainerLayout,
+            .perMonitor([PerMonitorValue(description: .pattern("Odyssey.*")!, value: .stage)], default: .tiles),
+        )
+
+        let bad = parseConfig(
+            """
+            default-root-container-layout = [{ monitor."Odyssey.*" = 'bogus' }, 'tiles']
+            """,
+        )
+        assertEquals(
+            bad.strErrors,
+            ["[ERROR] default-root-container-layout[0].monitor.Odyssey.*: Can\'t parse layout \'bogus\'"],
+        )
+    }
+
+    @Test func testParseStage() {
+        let result = parseConfig(
+            """
+            [stage]
+                center-percent = 60
+                side-percent = 20
+            """,
+        )
+        assertEquals(result.errors, [])
+        assertEquals(result.config.stage, StageConfig(centerPercent: 60, sidePercent: 20, sideMinSize: 0))
+
+        let minSize = parseConfig(
+            """
+            [stage]
+                side-min-size = 600
+            """,
+        )
+        assertEquals(minSize.errors, [])
+        assertEquals(minSize.config.stage.sideMinSize, 600)
+
+        let negative = parseConfig(
+            """
+            [stage]
+                side-min-size = -1
+            """,
+        )
+        assertEquals(negative.strErrors, ["[ERROR] stage.side-min-size: The value must not be negative"])
+
+        let outOfRange = parseConfig(
+            """
+            [stage]
+                center-percent = 120
+            """,
+        )
+        assertEquals(
+            outOfRange.strErrors,
+            ["[ERROR] stage.center-percent: The percentage must be in [0, 100] range"],
+        )
+
+        let doesntFit = parseConfig(
+            """
+            [stage]
+                center-percent = 70
+                side-percent = 30
+            """,
+        )
+        assertEquals(
+            doesntFit.strErrors,
+            ["[ERROR] stage: center-percent + 2 * side-percent must not exceed 100 (got 70 + 2 * 30)"],
         )
     }
 

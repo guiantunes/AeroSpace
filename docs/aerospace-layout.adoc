@@ -59,8 +59,8 @@ include::./util/conditional-arguments-header.adoc[]
 <target-layout>::
 Possible values:
 +
-* `h_tiles|v_tiles|h_accordion|v_accordion` - Change both tiling layout and orientation in one go
-* `tiles|accordion` - Change tiling layout but preserve orientation
+* `h_tiles|v_tiles|h_accordion|v_accordion|h_stage|v_stage` - Change both tiling layout and orientation in one go
+* `tiles|accordion|stage` - Change tiling layout but preserve orientation
 * `horizontal|vertical` - Change orientation but preserve layout
 * `tiling|floating` - Toggle between floating/tiling mode
 +
@@ -83,6 +83,9 @@ include::./util/conditional-examples-header.adoc[]
 
 * Make the next window that opens floating: +
 `aerospace layout floating --for-next-detected-window`
+
+* Toggle between `stage` and `tiles` layouts (order of args doesn't matter): +
+`aerospace layout stage tiles`
 
 // end::body[]
 

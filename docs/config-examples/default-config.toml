@@ -26,7 +26,25 @@ enable-normalization-opposite-orientation-for-nested-containers = true
 # You can set 0 to disable the padding feature
 accordion-padding = 30
 
-# Possible values: tiles|accordion
+# The 'stage' layout gives one window the center of the screen and flanks it with the rest.
+# 'stage.center-percent' is the share of the container taken by the window on stage, and
+# 'stage.side-percent' the share taken by each of the two side slots that flank it.
+# The slots are a fixed share whether they are occupied or not, so a lone window stays centered.
+# The sides can't ask for more room than the stage leaves: center-percent + 2 * side-percent <= 100
+stage.center-percent = 50
+stage.side-percent = 25
+
+# When a side slot's windows would each get less than 'stage.side-min-size' (measured along the
+# stacking direction), they fan out in an accordion instead of dividing the slot.
+# Applications declare a minimum window size and macOS ignores any resize below it, so a window
+# that refuses to shrink overlaps its neighbours. 0 disables the fallback.
+stage.side-min-size = 0
+
+# Possible values: tiles|accordion|stage
+# The value can also be set per monitor, with the same syntax as 'gaps':
+#   default-root-container-layout = [{ monitor."LG.*" = 'stage' }, 'tiles']
+# The layout is picked when the workspace's root container is created, so it follows the monitor
+# the workspace was first used on
 default-root-container-layout = 'tiles'
 
 # Possible values: horizontal|vertical|auto

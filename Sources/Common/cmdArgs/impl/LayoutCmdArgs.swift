@@ -28,9 +28,9 @@ public struct LayoutCmdArgs: CmdArgs {
     }
 
     public enum LayoutDescription: String, CaseIterable, Equatable, Sendable, AeroAny {
-        case accordion, tiles
+        case accordion, tiles, stage
         case horizontal, vertical
-        case h_accordion, v_accordion, h_tiles, v_tiles
+        case h_accordion, v_accordion, h_tiles, v_tiles, h_stage, v_stage
         case tiling, floating
     }
 
@@ -73,9 +73,9 @@ func parseLayoutCmdArgs(_ args: StrArrSlice) -> ParsedCmd<LayoutCmdArgs> {
             !cmdArgs.root || cmdArgs.toggleBetween.val.allSatisfy {
                 switch $0 {
                     case .floating, .tiling: false
-                    case .accordion, .h_accordion, .h_tiles,
-                         .horizontal, .tiles, .v_accordion, .v_tiles,
-                         .vertical: true
+                    case .accordion, .h_accordion, .h_stage, .h_tiles,
+                         .horizontal, .stage, .tiles, .v_accordion,
+                         .v_stage, .v_tiles, .vertical: true
                 }
             }
         }
@@ -83,9 +83,9 @@ func parseLayoutCmdArgs(_ args: StrArrSlice) -> ParsedCmd<LayoutCmdArgs> {
             !cmdArgs.forNextDetectedWindow || true == cmdArgs.toggleBetween.val.singleOrNil()?.then {
                 switch $0 {
                     case .floating, .tiling: true
-                    case .accordion, .h_accordion, .h_tiles,
-                         .horizontal, .tiles, .v_accordion, .v_tiles,
-                         .vertical: false
+                    case .accordion, .h_accordion, .h_stage, .h_tiles,
+                         .horizontal, .stage, .tiles, .v_accordion,
+                         .v_stage, .v_tiles, .vertical: false
                 }
             }
         }

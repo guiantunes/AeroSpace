@@ -324,12 +324,14 @@ The tree structure can be changed with three commands:
 [#layouts]
 === Layouts
 
-In total, AeroSpace provides 4 possible layouts:
+In total, AeroSpace provides 6 possible layouts:
 
 - `h_tiles` horizontal tiles (in i3, it’s called "horizontal split")
 - `v_tiles` vertical tiles (in i3, it’s called "vertical split")
 - `h_accordion` horizontal accordion (analog of i3’s "tabbed layout")
 - `v_accordion` vertical accordion (analog of i3’s "stacked layout")
+- `h_stage` horizontal stage
+- `v_stage` vertical stage
 
 <<tree,From the previous section>>, you’re already familiar with the `tiles` layout.
 
@@ -350,6 +352,44 @@ You can navigate the windows in an `h_accordion` by using the `focus (left|right
 While in a `v_accordion`, you can navigate the windows using the `focus (up|down)` command.
 
 Accordion padding is configurable via `accordion-padding` option.
+
+Stage is a layout where one window gets the center of the container and the rest flank it.
+
+* *The horizontal stage* puts the window on stage in a center column, and stacks the rest into a
+  left and a right column.
+* *The vertical stage* is the same layout transposed: a center row, with the rest stacked into a
+  row above and a row below.
+
+....
+    h_stage, 5 windows              h_stage, 1 window
+
+ +------+---------------+------+  +------+---------------+------+
+ |  2   |               |  4   |  |      |               |      |
+ +------+       1       +------+  |      |       1       |      |
+ |  3   |               |  5   |  |      |               |      |
+ +------+---------------+------+  +------+---------------+------+
+   25%         50%         25%
+....
+
+The slots are a fixed share of the container whether they are occupied or not, which is what keeps
+a lone window centered instead of letting it take the whole screen.
+The shares are configurable via `stage.center-percent` and `stage.side-percent`.
+
+A side slot's windows divide it, unless dividing would put each of them under
+`stage.side-min-size` (measured along the stacking direction) — then they fan out in an accordion
+instead, and you navigate them with `focus (up|down)` in an `h_stage`.
+The option exists because a window's minimum size is declared by the application and macOS ignores
+any resize below it: a window that refuses to shrink overlaps its neighbours, and the column stops
+looking divided at all.
+In an accordion every window gets the whole slot, which no minimum can exceed.
+`stage.side-min-size = 0` disables the fallback, and the windows always divide.
+
+Which window is on stage follows from its place in the tree: out of `n` children, the first `n / 2`
+flank the stage, the next one is on stage, and the rest flank it on the other side.
+So the layout holds no state of its own, and moving a window with the
+xref:commands.adoc#move[move] command is what puts it on stage or takes it off.
+A window opening in a `stage` container joins the less populated side, which leaves the window
+already on stage where it is.
 
 [#normalization]
 === Normalization

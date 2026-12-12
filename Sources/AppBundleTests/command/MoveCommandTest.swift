@@ -467,6 +467,10 @@ extension TreeNode {
                         container.orientation == .h
                             ? .h_accordion(container.children.map(\.layoutDescription))
                             : .v_accordion(container.children.map(\.layoutDescription))
+                    case .stage:
+                        container.orientation == .h
+                            ? .h_stage(container.children.map(\.layoutDescription))
+                            : .v_stage(container.children.map(\.layoutDescription))
                 }
         }
     }
@@ -478,6 +482,8 @@ enum LayoutDescription: Equatable {
     case v_tiles([LayoutDescription])
     case h_accordion([LayoutDescription])
     case v_accordion([LayoutDescription])
+    case h_stage([LayoutDescription])
+    case v_stage([LayoutDescription])
     case floatingWindowsContainer([LayoutDescription])
     case window(OpaqueWindowId)
     case macosPopupWindowsContainer

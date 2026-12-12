@@ -57,6 +57,8 @@ extension TreeNode {
                         try await container.layoutTiles(point, width: width, height: height, virtual: virtual, context)
                     case .accordion:
                         try await container.layoutAccordion(point, width: width, height: height, virtual: virtual, context)
+                    case .stage:
+                        try await container.layoutStage(point, width: width, height: height, virtual: virtual, context)
                 }
             case .macosMinimizedWindowsContainer, .macosFullscreenWindowsContainer,
                  .macosPopupWindowsContainer, .macosHiddenAppsWindowsContainer:
@@ -152,37 +154,153 @@ extension TilingContainer {
 
     @MainActor
     fileprivate func layoutAccordion(_ point: Point, width: CGFloat, height: CGFloat, virtual: Rect, _ context: LayoutContext) async throws {
-        let inhabitedChildren = inhabitedChildren
+        try await layoutAccordion(
+            inhabitedChildren,
+            in: Rect(topLeftX: point.x, topLeftY: point.y, width: width, height: height),
+            along: orientation,
+            virtual: virtual,
+            context,
+        )
+    }
 
-        guard let mruIndex: Int = mostRecentInhabitedChild?.ownIndex(in: .inhabitedOnly) else { return }
-        for (index, child) in inhabitedChildren.enumerated() {
-            let padding = CGFloat(config.accordionPadding)
+    /// Lays a run of inhabited children on top of each other along `axis`, with paddings that hint
+    /// at how many windows are hidden in each direction.
+    ///
+    /// It takes a run rather than all the children because the `stage` layout accordions a single
+    /// side slot at a time.
+    @MainActor
+    fileprivate func layoutAccordion(
+        _ run: [TreeNode],
+        in rect: Rect,
+        along axis: Orientation,
+        virtual: Rect,
+        _ context: LayoutContext,
+    ) async throws {
+        guard let lastIndex = run.indices.last else { return }
+        let mru = _mruChildren.first { run.contains($0) } ?? run.last
+        guard let mruIndex = mru.flatMap({ run.firstIndex(of: $0) }) else { return }
+        let padding = CGFloat(config.accordionPadding)
+        for (index, child) in run.enumerated() {
             let (lPadding, rPadding): (CGFloat, CGFloat) = switch index {
-                case 0 where inhabitedChildren.count == 1: (0, 0)
-                case 0:                                    (0, padding)
-                case inhabitedChildren.indices.last:       (padding, 0)
-                case mruIndex - 1:                         (0, 2 * padding)
-                case mruIndex + 1:                         (2 * padding, 0)
-                default:                                   (padding, padding)
+                case 0 where run.count == 1: (0, 0)
+                case 0:                      (0, padding)
+                case lastIndex:              (padding, 0)
+                case mruIndex - 1:           (0, 2 * padding)
+                case mruIndex + 1:           (2 * padding, 0)
+                default:                     (padding, padding)
             }
-            switch orientation {
-                case .h:
-                    try await child.layoutRecursive(
-                        point + Point(x: lPadding, y: 0),
-                        width: width - rPadding - lPadding,
-                        height: height,
-                        virtual: virtual,
-                        context,
-                    )
-                case .v:
-                    try await child.layoutRecursive(
-                        point + Point(x: 0, y: lPadding),
-                        width: width,
-                        height: height - lPadding - rPadding,
-                        virtual: virtual,
-                        context,
-                    )
-            }
+            let physicalRect = rect.slice(
+                along: axis,
+                from: rect.start(along: axis) + lPadding,
+                size: rect.getDimension(axis) - lPadding - rPadding,
+            )
+            try await child.layoutRecursive(
+                physicalRect.topLeftCorner,
+                width: physicalRect.width,
+                height: physicalRect.height,
+                virtual: virtual,
+                context,
+            )
+        }
+    }
+}
+
+extension TilingContainer {
+    /// One child is on stage: it takes `stage.center-percent` of the container, centered. The
+    /// rest flank it in two side slots of `stage.side-percent` each, stacked along the opposite
+    /// orientation.
+    ///
+    /// The slots are a fixed proportion of the container whether they are occupied or not, so a
+    /// lone child sits in the center with empty space on both sides.
+    ///
+    /// Which child goes where is derived from its index among the inhabited children, so the layout
+    /// holds no state of its own. Out of `n` of them, the first `n / 2` flank the stage on the
+    /// leading side, the next one is on stage, and the rest flank it on the trailing side.
+    /// Tombstones (closed or invisible windows) take no slot.
+    @MainActor
+    fileprivate func layoutStage(_ point: Point, width: CGFloat, height: CGFloat, virtual: Rect, _ context: LayoutContext) async throws {
+        let inhabitedChildren = inhabitedChildren
+        if inhabitedChildren.isEmpty { return }
+        let rect = Rect(topLeftX: point.x, topLeftY: point.y, width: width, height: height)
+        let stageIndex = inhabitedChildren.count / 2 // Which is also the number of children on the leading side
+
+        let mainSize = rect.getDimension(orientation)
+        let mainGap = context.resolvedGaps.inner.get(orientation).toDouble()
+        // Multiply before dividing, and keep the percentages integral: proportions as Double leave
+        // subpixel dust in the frames (a 30% side slot next to a 70% stage landed at x=-5.7e-14)
+        let stageSize = mainSize * Double(config.stage.centerPercent) / 100
+        let sideSize = mainSize * Double(config.stage.effectiveSidePercent) / 100
+        let stageStart = rect.start(along: orientation) + (mainSize - stageSize) / 2
+
+        // A slot is padded by half an inner gap on each edge that faces another slot
+        let slots: [(run: Range<Int>, start: CGFloat, size: CGFloat, gapBefore: CGFloat, gapAfter: CGFloat)] = [
+            (0 ..< stageIndex, stageStart - sideSize, sideSize, 0, mainGap / 2),
+            (stageIndex ..< stageIndex + 1, stageStart, stageSize, mainGap / 2, mainGap / 2),
+            (stageIndex + 1 ..< inhabitedChildren.count, stageStart + stageSize, sideSize, mainGap / 2, 0),
+        ]
+        for slot in slots where !slot.run.isEmpty {
+            try await layoutStageSlot(
+                Array(inhabitedChildren[slot.run]),
+                in: rect.slice(
+                    along: orientation,
+                    from: slot.start + slot.gapBefore,
+                    size: slot.size - slot.gapBefore - slot.gapAfter,
+                ),
+                virtual: rect.slice(along: orientation, from: slot.start, size: slot.size),
+                context,
+            )
+        }
+    }
+
+    /// Stacks a slot's children along the orientation opposite to the container's.
+    ///
+    /// They divide the slot, unless dividing would put each of them under `stage.side-min-size` —
+    /// then they fan out in an accordion instead. The reason is macOS: a window's minimum size is
+    /// declared by the app and the system ignores any `setFrame` below it, so a window that refuses
+    /// to shrink overlaps its neighbours and the column stops looking divided at all. In an
+    /// accordion each child gets the whole slot, which no minimum can exceed.
+    @MainActor
+    private func layoutStageSlot(_ run: [TreeNode], in rect: Rect, virtual: Rect, _ context: LayoutContext) async throws {
+        let axis = orientation.opposite
+        let gap = context.resolvedGaps.inner.get(axis).toDouble()
+        let count = CGFloat(run.count)
+        let each = (rect.getDimension(axis) - (count - 1) * gap) / count
+
+        if run.count > 1 && each < Double(config.stage.sideMinSize) {
+            try await layoutAccordion(run, in: rect, along: axis, virtual: virtual, context)
+            return
+        }
+
+        let virtualEach = virtual.getDimension(axis) / count
+        for (i, child) in run.enumerated() {
+            let physicalRect = rect.slice(
+                along: axis,
+                from: rect.start(along: axis) + CGFloat(i) * (each + gap),
+                size: each,
+            )
+            try await child.layoutRecursive(
+                physicalRect.topLeftCorner,
+                width: physicalRect.width,
+                height: physicalRect.height,
+                virtual: virtual.slice(
+                    along: axis,
+                    from: virtual.start(along: axis) + CGFloat(i) * virtualEach,
+                    size: virtualEach,
+                ),
+                context,
+            )
+        }
+    }
+}
+
+extension Rect {
+    fileprivate func start(along axis: Orientation) -> CGFloat { axis == .h ? topLeftX : topLeftY }
+
+    /// The rect narrowed along `axis` to `[start, start + size)`, untouched on the other axis
+    fileprivate func slice(along axis: Orientation, from start: CGFloat, size: CGFloat) -> Rect {
+        switch axis {
+            case .h: Rect(topLeftX: start, topLeftY: topLeftY, width: size, height: height)
+            case .v: Rect(topLeftX: topLeftX, topLeftY: start, width: width, height: size)
         }
     }
 }

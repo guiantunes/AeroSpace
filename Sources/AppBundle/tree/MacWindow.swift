@@ -247,13 +247,37 @@ private func unbindAndGetBindingDataForNewWindow(_ windowId: OpaqueWindowId, _ m
 private func unbindAndGetBindingDataForNewTilingWindow(_ workspace: Workspace, window: Window?) -> BindingData {
     window?.unbindFromParent() // It's important to unbind to get correct data from below
     if let (tilingParent, index) = workspace.mostRecentWindowRecursive?.nearestAliveTilingParent() {
-        return BindingData(parent: tilingParent, adaptiveWeight: WEIGHT_AUTO, index: index + 1)
-    } else {
         return BindingData(
-            parent: workspace.rootTilingContainer,
+            parent: tilingParent,
             adaptiveWeight: WEIGHT_AUTO,
-            index: INDEX_BIND_LAST,
+            index: tilingParent.layout == .stage ? tilingParent.indexForNewStageChild : index + 1,
         )
+    } else {
+        let root = workspace.rootTilingContainer
+        return BindingData(
+            parent: root,
+            adaptiveWeight: WEIGHT_AUTO,
+            index: root.layout == .stage ? root.indexForNewStageChild : INDEX_BIND_LAST,
+        )
+    }
+}
+
+extension TilingContainer {
+    /// Where a new child must land in a `stage` container so that the child already on stage stays
+    /// on stage: the less populated side wins, and on a tie the leading one does.
+    ///
+    /// The stage is the child at index `count / 2`, so a child joining the leading side is what
+    /// pushes the stage's index along with it. The leading side grows exactly when the count is
+    /// odd: the 2nd child flanks the stage on the leading side, the 3rd on the trailing side, the
+    /// 4th joins the leading side, and so on.
+    ///
+    /// The layout only places inhabited children, so the count is theirs. The index returned is
+    /// among all children, tombstones included, because that's what binding takes: the new child
+    /// goes right before the one on stage.
+    @MainActor var indexForNewStageChild: Int {
+        let inhabited = inhabitedChildren
+        guard inhabited.count % 2 == 1 else { return INDEX_BIND_LAST }
+        return inhabited[inhabited.count / 2].ownIndex(in: .all) ?? INDEX_BIND_LAST
     }
 }
 

@@ -68,9 +68,10 @@ extension TilingContainer {
     }
 }
 
-enum Layout: String {
+enum Layout: String, Equatable, Sendable {
     case tiles
     case accordion
+    case stage
 }
 
 extension String {

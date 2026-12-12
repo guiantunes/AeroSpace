@@ -58,6 +58,12 @@ struct LayoutCommand: Command {
                 return changeTilingLayout(io, targetLayout: .tiles, targetOrientation: .h, node: node)
             case .v_tiles:
                 return changeTilingLayout(io, targetLayout: .tiles, targetOrientation: .v, node: node)
+            case .h_stage:
+                return changeTilingLayout(io, targetLayout: .stage, targetOrientation: .h, node: node)
+            case .v_stage:
+                return changeTilingLayout(io, targetLayout: .stage, targetOrientation: .v, node: node)
+            case .stage:
+                return changeTilingLayout(io, targetLayout: .stage, targetOrientation: nil, node: node)
             case .accordion:
                 return changeTilingLayout(io, targetLayout: .accordion, targetOrientation: nil, node: node)
             case .tiles:
@@ -116,12 +122,15 @@ extension ConventionalWindowParentCases {
         return switch layout {
             case .accordion:   tilingContainerOrNil?.layout == .accordion
             case .tiles:       tilingContainerOrNil?.layout == .tiles
+            case .stage:       tilingContainerOrNil?.layout == .stage
             case .horizontal:  tilingContainerOrNil?.orientation == .h
             case .vertical:    tilingContainerOrNil?.orientation == .v
             case .h_accordion: tilingContainerOrNil.map { $0.layout == .accordion && $0.orientation == .h } == true
             case .v_accordion: tilingContainerOrNil.map { $0.layout == .accordion && $0.orientation == .v } == true
             case .h_tiles:     tilingContainerOrNil.map { $0.layout == .tiles && $0.orientation == .h } == true
             case .v_tiles:     tilingContainerOrNil.map { $0.layout == .tiles && $0.orientation == .v } == true
+            case .h_stage:     tilingContainerOrNil.map { $0.layout == .stage && $0.orientation == .h } == true
+            case .v_stage:     tilingContainerOrNil.map { $0.layout == .stage && $0.orientation == .v } == true
             case .tiling:      tilingContainerOrNil != nil
             case .floating:    floatingWindowsContainerOrNil != nil
         }

@@ -37,15 +37,31 @@ func parseDynamicValue<T>(
     _ backtrace: ConfigBacktrace,
     _ c: inout ConfigParserContext,
 ) -> DynamicConfigValue<T> {
-    if let simpleValue = parseSimpleType(raw, ofType: T.self) {
-        return .constant(simpleValue)
+    parseDynamicValue(raw, ofType: valueType, fallback, backtrace, &c) { raw, _ in
+        parseSimpleType(raw, ofType: T.self).map { .success($0) }
+    }
+}
+
+/// `parseValue` tells the two failures apart: it returns `nil` when `raw` isn't a value of type `T`
+/// at all (so the per-monitor array form is tried instead), and a diagnostic when `raw` is one but
+/// can't be parsed
+func parseDynamicValue<T>(
+    _ raw: OrderedJson,
+    ofType valueType: T.Type,
+    _ fallback: T,
+    _ backtrace: ConfigBacktrace,
+    _ c: inout ConfigParserContext,
+    _ parseValue: (OrderedJson, ConfigBacktrace) -> ResOrConfigParseDiagnostic<T>?,
+) -> DynamicConfigValue<T> {
+    if let parsed = parseValue(raw, backtrace) {
+        return .constant(parsed.getOrNil(appendErrorTo: &c.errors) ?? fallback)
     } else if let array = raw.asArrayOrNil {
         if array.isEmpty {
             c.errors.append(.init(backtrace, "The array must not be empty"))
             return .constant(fallback)
         }
 
-        guard let defaultValue = array.last.flatMap({ parseSimpleType($0, ofType: T.self) }) else {
+        guard let defaultValue = array.last.flatMap({ parseValue($0, backtrace)?.getOrNil(appendErrorTo: &c.errors) }) else {
             c.errors.append(.init(backtrace, "The last item in the array must be of type \(T.self)"))
             return .constant(fallback)
         }
@@ -55,7 +71,7 @@ func parseDynamicValue<T>(
             return .constant(fallback)
         }
 
-        let rules: [PerMonitorValue<T>] = parsePerMonitorValues(array.dropLast(), backtrace, &c)
+        let rules: [PerMonitorValue<T>] = parsePerMonitorValues(array.dropLast(), backtrace, &c, parseValue)
 
         return .perMonitor(rules, default: defaultValue)
     } else {
@@ -64,7 +80,12 @@ func parseDynamicValue<T>(
     }
 }
 
-func parsePerMonitorValues<T>(_ array: OrderedJson.JsonArray, _ backtrace: ConfigBacktrace, _ c: inout ConfigParserContext) -> [PerMonitorValue<T>] {
+func parsePerMonitorValues<T>(
+    _ array: OrderedJson.JsonArray,
+    _ backtrace: ConfigBacktrace,
+    _ c: inout ConfigParserContext,
+    _ parseValue: (OrderedJson, ConfigBacktrace) -> ResOrConfigParseDiagnostic<T>?,
+) -> [PerMonitorValue<T>] {
     array.enumerated().compactMap { (index: Int, raw: OrderedJson) -> PerMonitorValue<T>? in
         var backtrace = backtrace + .index(index)
 
@@ -79,10 +100,11 @@ func parsePerMonitorValues<T>(_ array: OrderedJson.JsonArray, _ backtrace: Confi
 
         guard let monitorDescription = monitorDescriptionResult.getOrNil(appendErrorTo: &c.errors) else { return nil }
 
-        guard let value = parseSimpleType(value, ofType: T.self) else {
+        guard let parsed = parseValue(value, backtrace) else {
             c.errors.append(.init(backtrace, "Expected type is '\(T.self)'. But actual type is '\(value.tomlType)'"))
             return nil
         }
+        guard let value = parsed.getOrNil(appendErrorTo: &c.errors) else { return nil }
 
         return PerMonitorValue(description: monitorDescription, value: value)
     }
