@@ -223,33 +223,50 @@ extension TilingContainer {
         if inhabitedChildren.isEmpty { return }
         let rect = Rect(topLeftX: point.x, topLeftY: point.y, width: width, height: height)
         let stageIndex = inhabitedChildren.count / 2 // Which is also the number of children on the leading side
-
-        let mainSize = rect.getDimension(orientation)
         let mainGap = context.resolvedGaps.inner.get(orientation).toDouble()
+
+        // The physical slots are where the windows go. The virtual ones are the same proportions of
+        // the parent's virtual rect: the gapless tiling that mouse hit-testing and floating window
+        // placement read
+        let physicalSlots = stageSlots(of: rect)
+        let virtualSlots = stageSlots(of: virtual)
+
+        // A slot is padded by half an inner gap on each edge that faces another slot
+        let runs: [(run: Range<Int>, gapBefore: CGFloat, gapAfter: CGFloat)] = [
+            (0 ..< stageIndex, 0, mainGap / 2),
+            (stageIndex ..< stageIndex + 1, mainGap / 2, mainGap / 2),
+            (stageIndex + 1 ..< inhabitedChildren.count, mainGap / 2, 0),
+        ]
+        for (slot, run) in runs.enumerated() where !run.run.isEmpty {
+            let physical = physicalSlots[slot]
+            try await layoutStageSlot(
+                Array(inhabitedChildren[run.run]),
+                in: physical.slice(
+                    along: orientation,
+                    from: physical.start(along: orientation) + run.gapBefore,
+                    size: physical.getDimension(orientation) - run.gapBefore - run.gapAfter,
+                ),
+                virtual: virtualSlots[slot],
+                context,
+            )
+        }
+    }
+
+    /// The leading, stage and trailing slots of `rect`, gaps not taken out. The slots are a fixed
+    /// proportion of the rect whether they are occupied or not
+    @MainActor
+    private func stageSlots(of rect: Rect) -> [Rect] {
+        let mainSize = rect.getDimension(orientation)
         // Multiply before dividing, and keep the percentages integral: proportions as Double leave
         // subpixel dust in the frames (a 30% side slot next to a 70% stage landed at x=-5.7e-14)
         let stageSize = mainSize * Double(config.stage.centerPercent) / 100
         let sideSize = mainSize * Double(config.stage.effectiveSidePercent) / 100
         let stageStart = rect.start(along: orientation) + (mainSize - stageSize) / 2
-
-        // A slot is padded by half an inner gap on each edge that faces another slot
-        let slots: [(run: Range<Int>, start: CGFloat, size: CGFloat, gapBefore: CGFloat, gapAfter: CGFloat)] = [
-            (0 ..< stageIndex, stageStart - sideSize, sideSize, 0, mainGap / 2),
-            (stageIndex ..< stageIndex + 1, stageStart, stageSize, mainGap / 2, mainGap / 2),
-            (stageIndex + 1 ..< inhabitedChildren.count, stageStart + stageSize, sideSize, mainGap / 2, 0),
+        return [
+            rect.slice(along: orientation, from: stageStart - sideSize, size: sideSize),
+            rect.slice(along: orientation, from: stageStart, size: stageSize),
+            rect.slice(along: orientation, from: stageStart + stageSize, size: sideSize),
         ]
-        for slot in slots where !slot.run.isEmpty {
-            try await layoutStageSlot(
-                Array(inhabitedChildren[slot.run]),
-                in: rect.slice(
-                    along: orientation,
-                    from: slot.start + slot.gapBefore,
-                    size: slot.size - slot.gapBefore - slot.gapAfter,
-                ),
-                virtual: rect.slice(along: orientation, from: slot.start, size: slot.size),
-                context,
-            )
-        }
     }
 
     /// Stacks a slot's children along the orientation opposite to the container's.

@@ -169,6 +169,21 @@ struct StageLayoutTest {
         // Sides grow outwards from the stage, tie going to the leading one
         assertEquals(root.children.map { ($0 as? Window)?.windowId }, [2, 4, 6, 1, 3, 5])
     }
+    @Test func testVirtualRectsTileTheParentsVirtualRect() async throws {
+        // The virtual rects are what mouse hit-testing reads, so they must cover the container
+        // without the gaps, and come from the parent's virtual rect: at the root that one is
+        // 1080 tall, while the physical one lost 1pt to the macOS quirk
+        config.gaps = Gaps(inner: .init(vertical: 8, horizontal: 8), outer: .init(left: 0, bottom: 0, top: 0, right: 0))
+        let workspace = stageWorkspace(windowCount: 4)
+        try await workspace.layoutWorkspace()
+        assertEquals(virtualRects(workspace), [
+            "x=0.0 y=0.0 w=480.0 h=540.0",   // leading, top
+            "x=0.0 y=540.0 w=480.0 h=540.0", // leading, bottom
+            "x=480.0 y=0.0 w=960.0 h=1080.0",
+            "x=1440.0 y=0.0 w=480.0 h=1080.0",
+        ])
+    }
+
     @Test func testTombstonesTakeNoSlot() async throws {
         // A closed or invisible window stays in the tree as a tombstone. It must not hold a slot,
         // or the stage would drift off center while it lingers
@@ -221,6 +236,14 @@ private func onStage(_ container: TilingContainer) -> Window? {
 private func rects(_ workspace: Workspace) -> [String] {
     workspace.rootTilingContainer.children.map { child in
         guard let rect = (child as? TestWindow)?.rectForTest else { return "NO-RECT" }
+        return "x=\(rect.topLeftX) y=\(rect.topLeftY) w=\(rect.width) h=\(rect.height)"
+    }
+}
+
+@MainActor
+private func virtualRects(_ workspace: Workspace) -> [String] {
+    workspace.rootTilingContainer.children.map { child in
+        guard let rect = child.lastAppliedLayoutVirtualRect else { return "NO-RECT" }
         return "x=\(rect.topLeftX) y=\(rect.topLeftY) w=\(rect.width) h=\(rect.height)"
     }
 }
